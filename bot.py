@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import io
 import logging
 import os
 import re
@@ -22,6 +23,7 @@ from telegram.ext import (
     filters,
 )
 
+from deal_card import render_deal_card
 from lo2ta import Deal, DealStore, build_post, parse_submission
 
 
@@ -31,6 +33,7 @@ LOGGER = logging.getLogger("lo2ta")
 URL_PATTERN = re.compile(r"https?://\S+", re.IGNORECASE)
 SHORT_AMAZON_HOSTS = {"link.amazon"}
 CAIRO = ZoneInfo("Africa/Cairo")
+TRUSTED_IMAGE_SUFFIXES = (".media-amazon.com", ".ssl-images-amazon.com")
 
 
 def parse_owner_ids(raw: str | None) -> set[int]:
@@ -86,6 +89,39 @@ async def resolve_amazon_url(url: str) -> str:
     if resolved_host not in {"amazon.eg", "www.amazon.eg"}:
         raise ValueError("الرابط المختصر لم يصل إلى Amazon Egypt")
     return resolved
+
+
+async def fetch_product_image(url: str | None) -> bytes | None:
+    if not url:
+        return None
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme != "https" or not any(host.endswith(suffix) for suffix in TRUSTED_IMAGE_SUFFIXES):
+        LOGGER.warning("Ignoring untrusted product image host: %s", host)
+        return None
+    async with httpx.AsyncClient(follow_redirects=False, timeout=15) as client:
+        response = await client.get(url)
+        response.raise_for_status()
+    content_type = response.headers.get("content-type", "").lower()
+    if not content_type.startswith("image/"):
+        raise ValueError("رابط صورة المنتج لا يعيد صورة")
+    if len(response.content) > 8 * 1024 * 1024:
+        raise ValueError("صورة المنتج أكبر من 8MB")
+    return response.content
+
+
+async def make_card_file(deal: Deal) -> io.BytesIO | None:
+    if not deal.title and not deal.price:
+        return None
+    try:
+        product_bytes = await fetch_product_image(deal.image_url)
+        card_bytes = render_deal_card(deal, product_bytes)
+    except (ValueError, OSError, httpx.HTTPError):
+        LOGGER.warning("Falling back to a card without product image for deal %s", deal.id, exc_info=True)
+        card_bytes = render_deal_card(deal)
+    card = io.BytesIO(card_bytes)
+    card.name = f"lo2ta-{deal.asin}.png"
+    return card
 
 
 def _config(context: ContextTypes.DEFAULT_TYPE) -> dict:
@@ -178,11 +214,20 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
                 [InlineKeyboardButton("❌ إلغاء", callback_data=f"cancel:{saved.id}")],
             ]
         )
-        await update.effective_message.reply_text(
-            f"✅ معاينة العرض #{saved.id}\n\n{build_post(saved)}",
-            reply_markup=keyboard,
-            disable_web_page_preview=False,
-        )
+        preview = f"✅ معاينة العرض #{saved.id}\n\n{build_post(saved)}"
+        card = await make_card_file(saved)
+        if card:
+            await update.effective_message.reply_photo(
+                photo=card,
+                caption=preview,
+                reply_markup=keyboard,
+            )
+        else:
+            await update.effective_message.reply_text(
+                preview,
+                reply_markup=keyboard,
+                disable_web_page_preview=False,
+            )
     except (ValueError, httpx.HTTPError) as exc:
         await update.effective_message.reply_text(f"❌ {exc}")
     except Exception:
@@ -193,11 +238,12 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 async def _send_deal(context: ContextTypes.DEFAULT_TYPE, deal: Deal):
     post = build_post(deal)
     channel_id = _config(context)["channel_id"]
-    if deal.image_url:
+    card = await make_card_file(deal)
+    if card:
         try:
-            return await context.bot.send_photo(chat_id=channel_id, photo=deal.image_url, caption=post)
+            return await context.bot.send_photo(chat_id=channel_id, photo=card, caption=post)
         except TelegramError:
-            LOGGER.warning("Image failed for deal %s; publishing as text", deal.id, exc_info=True)
+            LOGGER.warning("Card failed for deal %s; publishing as text", deal.id, exc_info=True)
     return await context.bot.send_message(chat_id=channel_id, text=post)
 
 

@@ -113,10 +113,14 @@ def parse_submission(text: str, amazon_tag: str) -> Deal:
         if parsed_image.scheme not in {"http", "https"}:
             raise ValueError("رابط الصورة غير صالح")
 
+    title = fields.get("title")
+    if title and len(title) > 180:
+        raise ValueError("اسم المنتج لازم يكون 180 حرف أو أقل")
+
     return Deal(
         asin=asin,
         url=build_affiliate_url(asin, amazon_tag),
-        title=fields.get("title"),
+        title=title,
         price=price,
         old_price=old_price,
         image_url=image_url,
