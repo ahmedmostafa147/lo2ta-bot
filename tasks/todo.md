@@ -2,11 +2,11 @@
 
 ## Now
 
-- [ ] اعتماد اتجاه البداية: semi-automatic + owner review
+- [x] اعتماد اتجاه البداية: semi-automatic + owner review
 - [ ] تحديد Telegram owner user ID
-- [ ] تنفيذ Task 1: حماية البوت والإعدادات
-- [ ] تنفيذ Task 2: refactor صغير للمنطق الحالي
-- [ ] تنفيذ Task 3: اختبارات الروابط
+- [x] تنفيذ Task 1: حماية البوت والإعدادات
+- [x] تنفيذ Task 2: refactor صغير للمنطق الحالي
+- [x] تنفيذ Task 3: اختبارات الروابط
 
 ## Next Checkpoint
 

@@ -249,6 +249,7 @@ class DealStore:
 
     def approve(self, deal_id: int, scheduled_at: datetime | None = None) -> None:
         when = scheduled_at or datetime.now(timezone.utc)
+        when = when.astimezone(timezone.utc)
         with self._connect() as connection:
             connection.execute(
                 "UPDATE deals SET status = 'approved', scheduled_at = ? WHERE id = ? AND status = 'draft'",
