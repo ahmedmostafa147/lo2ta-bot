@@ -297,6 +297,7 @@ def main() -> None:
     # httpx includes the full Telegram Bot API URL (and therefore the token)
     # in INFO logs. Keep transport logs quiet to avoid leaking credentials.
     logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("apscheduler").setLevel(logging.WARNING)
     config = load_config()
     if not config["owner_ids"]:
         LOGGER.warning("OWNER_USER_IDS is empty. Only /id will work until an owner is configured.")
