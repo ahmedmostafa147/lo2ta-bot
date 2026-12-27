@@ -21,4 +21,4 @@ python bot.py
 ```
 
 ---
-Built by [Ahmed Mostafa](https://github.com/ahmedmostafa147)
+Built by [Ahmed Mustafa](https://github.com/ahmedmostafa147)
